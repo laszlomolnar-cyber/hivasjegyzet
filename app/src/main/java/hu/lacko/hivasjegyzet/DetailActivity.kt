@@ -1,0 +1,275 @@
+package hu.lacko.hivasjegyzet
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.util.TypedValue
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+
+class DetailActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_NUMBER = "number"
+        const val EXTRA_FOCUS_NOTE = "focus_note"
+        const val EXTRA_DICTATE = "dictate"
+    }
+
+    private lateinit var number: String
+    private lateinit var key: String
+    private lateinit var labelEt: EditText
+    private lateinit var summaryEt: EditText
+    private lateinit var newNoteEt: EditText
+    private var loadedLabel = ""
+    private var loadedSummary = ""
+
+    private val db get() = NotesDb.get(this)
+
+    /** Melyik mezőbe kerüljön a diktált szöveg. */
+    private var dictTarget: EditText? = null
+
+    private val speech =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            val text = res.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            val et = dictTarget ?: return@registerForActivityResult
+            if (text.isNullOrEmpty()) return@registerForActivityResult
+            val cur = et.text.toString().trimEnd()
+            val add = text.replaceFirstChar { it.uppercase() }
+            val joined = if (cur.isEmpty()) add else "$cur $add"
+            et.setText(joined)
+            et.setSelection(joined.length)
+            et.requestFocus()
+        }
+
+    private fun dictate(target: EditText) {
+        dictTarget = target
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hu-HU")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hu-HU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Mondd a jegyzetet…")
+        }
+        try {
+            speech.launch(i)
+        } catch (e: Exception) {
+            toast("A diktálás nem érhető el. Használd a billentyűzet 🎤 gombját.")
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_detail)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        labelEt = findViewById(R.id.d_label)
+        summaryEt = findViewById(R.id.d_summary)
+        newNoteEt = findViewById(R.id.d_new_note)
+        loadFromIntent(intent)
+
+        findViewById<MaterialButton>(R.id.d_save).setOnClickListener {
+            saveFields(force = true)
+            toast("Mentve.")
+        }
+        findViewById<MaterialButton>(R.id.d_add).setOnClickListener { addNote() }
+        findViewById<MaterialButton>(R.id.d_mic_note).setOnClickListener { dictate(newNoteEt) }
+        findViewById<MaterialButton>(R.id.d_mic_summary).setOnClickListener { dictate(summaryEt) }
+        findViewById<MaterialButton>(R.id.d_call).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+        }
+        findViewById<MaterialButton>(R.id.d_preview).setOnClickListener {
+            saveFields(force = false)
+            if (!Settings.canDrawOverlays(this)) {
+                toast("Ehhez kell a „Megjelenítés más alkalmazások felett” engedély (főképernyő).")
+            } else {
+                OverlayController.show(this, number, "Előnézet")
+                toast("Lépj ki az appból, hogy lásd. Bezárás: ✕")
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        saveFields(force = false)
+        setIntent(intent)
+        loadFromIntent(intent)
+    }
+
+    private fun loadFromIntent(i: Intent) {
+        number = i.getStringExtra(EXTRA_NUMBER) ?: ""
+        key = PhoneUtil.key(number)
+        if (key.isEmpty()) { finish(); return }
+        val p = db.person(key)
+        loadedLabel = p?.label ?: ""
+        loadedSummary = p?.summary ?: ""
+        labelEt.setText(loadedLabel)
+        summaryEt.setText(loadedSummary)
+        newNoteEt.setText("")
+        render()
+        if (i.getBooleanExtra(EXTRA_DICTATE, false)) {
+            newNoteEt.requestFocus()
+            newNoteEt.postDelayed({ dictate(newNoteEt) }, 400)
+        } else if (i.getBooleanExtra(EXTRA_FOCUS_NOTE, false)) {
+            newNoteEt.requestFocus()
+            newNoteEt.postDelayed({
+                getSystemService(InputMethodManager::class.java)
+                    ?.showSoftInput(newNoteEt, InputMethodManager.SHOW_IMPLICIT)
+            }, 300)
+        }
+    }
+
+    private fun render() {
+        val name = CallInfo.displayName(this, key, number)
+        title = name
+        findViewById<TextView>(R.id.d_name).text = name
+        val contact = CallInfo.contactName(this, number)
+        findViewById<TextView>(R.id.d_number).text =
+            number + if (contact == null) "  (nincs a névjegyzékben)" else ""
+        labelEt.hint = contact ?: "pl. Kovács Béla – bérlő, Kossuth u. 12."
+
+        val stats = CallInfo.stats(this, number, 30)
+        findViewById<TextView>(R.id.d_stats).text = CallInfo.statsLine(stats)
+        findViewById<TextView>(R.id.d_calls).text =
+            if (stats.recent.isEmpty()) "Nincs hívás a hívásnaplóban."
+            else stats.recent.joinToString("\n") {
+                val d = PhoneUtil.formatDuration(it.duration)
+                "${PhoneUtil.formatDate(it.date)} · ${CallInfo.typeLabel(it.type)}" + if (d.isNotEmpty()) " · $d" else ""
+            }
+
+        val box = findViewById<LinearLayout>(R.id.d_notes)
+        box.removeAllViews()
+        val notes = db.notes(key)
+        if (notes.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "Még nincs jegyzet."
+                setTextColor(getColor(R.color.card_muted))
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+        for (n in notes) {
+            val tv = TextView(this).apply {
+                text = "${PhoneUtil.formatDate(n.created)}\n${n.text}"
+                setTextColor(getColor(R.color.card_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.summary_bg)
+                background.mutate().alpha = 110
+                isLongClickable = true
+                setOnLongClickListener { noteMenu(n); true }
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            box.addView(tv, lp)
+        }
+    }
+
+    private fun addNote() {
+        val t = newNoteEt.text.toString().trim()
+        if (t.isEmpty()) { toast("Írj be valamit."); return }
+        saveFields(force = false)
+        db.addNote(key, number, t)
+        newNoteEt.setText("")
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(newNoteEt.windowToken, 0)
+        render()
+        OverlayController.refresh(this)
+        toast("Jegyzet hozzáadva.")
+    }
+
+    private fun noteMenu(n: Note) {
+        AlertDialog.Builder(this)
+            .setTitle(PhoneUtil.formatDate(n.created))
+            .setItems(arrayOf("Szerkesztés", "Törlés")) { _, which ->
+                if (which == 0) editNote(n) else {
+                    AlertDialog.Builder(this)
+                        .setMessage("Biztosan törlöd ezt a jegyzetet?")
+                        .setPositiveButton("Törlés") { _, _ ->
+                            db.deleteNote(n.id); render(); OverlayController.refresh(this)
+                        }
+                        .setNegativeButton("Mégse", null)
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    private fun editNote(n: Note) {
+        val et = EditText(this).apply {
+            setText(n.text)
+            minLines = 3
+        }
+        val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(10), dp(20), 0); addView(et) }
+        AlertDialog.Builder(this)
+            .setTitle("Jegyzet szerkesztése")
+            .setView(wrap)
+            .setPositiveButton("Mentés") { _, _ ->
+                val t = et.text.toString().trim()
+                if (t.isNotEmpty()) { db.updateNote(n.id, t); render(); OverlayController.refresh(this) }
+            }
+            .setNegativeButton("Mégse", null)
+            .show()
+    }
+
+    /** Megnevezés + összefoglaló mentése, ha változott. */
+    private fun saveFields(force: Boolean) {
+        if (!::key.isInitialized || key.isEmpty()) return
+        val label = labelEt.text.toString().trim()
+        val summary = summaryEt.text.toString().trim()
+        val changed = label != loadedLabel || summary != loadedSummary
+        if (!changed && !force) return
+        if (!changed && db.person(key) == null && label.isEmpty() && summary.isEmpty()) return
+        db.savePerson(key, number, label, summary)
+        loadedLabel = label
+        loadedSummary = summary
+        title = CallInfo.displayName(this, key, number)
+        findViewById<TextView>(R.id.d_name).text = title
+        OverlayController.refresh(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveFields(force = false)
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 1, 0, "Minden adat törlése ehhez a számhoz")
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            android.R.id.home -> { finish(); return true }
+            1 -> {
+                AlertDialog.Builder(this)
+                    .setMessage("Törlöd az összefoglalót és az összes jegyzetet ehhez a számhoz? (A hívásnapló nem változik.)")
+                    .setPositiveButton("Törlés") { _, _ ->
+                        db.deletePerson(key)
+                        loadedLabel = ""; loadedSummary = ""
+                        labelEt.setText(""); summaryEt.setText("")
+                        render()
+                        OverlayController.refresh(this)
+                    }
+                    .setNegativeButton("Mégse", null)
+                    .show()
+                return true
+            }
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}

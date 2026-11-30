@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/d_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/card_text"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/d_number"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/card_muted"
+            android:textIsSelectable="true"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_call"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="📞 Hívás" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_preview"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Kártya előnézet" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/d_stats"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/card_text"
+            android:textSize="14sp" />
+
+        <!-- Megnevezés -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Megnevezés (ha a névjegyzékben nincs, vagy pontosítanád)" />
+
+        <EditText
+            android:id="@+id/d_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="pl. Kovács Béla – bérlő, Kossuth u. 12."
+            android:inputType="textCapSentences"
+            android:maxLines="1" />
+
+        <!-- Állandó összefoglaló -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="📌 Állandó összefoglaló (mindig ez látszik elöl)" />
+
+        <EditText
+            android:id="@+id/d_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/summary_bg"
+            android:gravity="top"
+            android:hint="Ki ő, mi az ügye, mire figyelj…"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="3"
+            android:padding="10dp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_mic_summary"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="🎤 Diktálás" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_save"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Mentés" />
+        </LinearLayout>
+
+        <!-- Új jegyzet -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Új jegyzet (dátummal kerül a naplóba)" />
+
+        <EditText
+            android:id="@+id/d_new_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:hint="Miről beszéltetek, mit ígértél, mi a következő lépés…"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="2" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_mic_note"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="🎤 Diktálás" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/d_add"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hozzáadás" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Jegyzetnapló (hosszan nyomva szerkeszthető / törölhető)" />
+
+        <LinearLayout
+            android:id="@+id/d_notes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Hívás-előzmények" />
+
+        <TextView
+            android:id="@+id/d_calls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="3dp"
+            android:textColor="@color/card_muted"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>

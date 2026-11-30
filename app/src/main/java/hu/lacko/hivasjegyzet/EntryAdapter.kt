@@ -1,0 +1,49 @@
+package hu.lacko.hivasjegyzet
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+
+data class Entry(
+    val number: String,
+    val title: String,
+    val sub: String,
+    val detail: String,
+    val hasNotes: Boolean,
+    val searchText: String
+)
+
+class EntryAdapter(private val onClick: (Entry) -> Unit) :
+    RecyclerView.Adapter<EntryAdapter.VH>() {
+
+    private var items: List<Entry> = emptyList()
+
+    fun submit(list: List<Entry>) {
+        items = list
+        notifyDataSetChanged()
+    }
+
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val title: TextView = v.findViewById(R.id.e_title)
+        val sub: TextView = v.findViewById(R.id.e_sub)
+        val detail: TextView = v.findViewById(R.id.e_detail)
+        val badge: TextView = v.findViewById(R.id.e_badge)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_entry, parent, false))
+
+    override fun getItemCount() = items.size
+
+    override fun onBindViewHolder(h: VH, position: Int) {
+        val e = items[position]
+        h.title.text = e.title
+        h.sub.text = e.sub
+        h.detail.text = e.detail
+        h.detail.visibility = if (e.detail.isBlank()) View.GONE else View.VISIBLE
+        h.badge.visibility = if (e.hasNotes) View.VISIBLE else View.GONE
+        h.itemView.setOnClickListener { onClick(e) }
+    }
+}

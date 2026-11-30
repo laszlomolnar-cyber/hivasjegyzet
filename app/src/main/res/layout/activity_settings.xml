@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/s_all"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:text="Minden hívásnál ugorjon fel\n(kikapcsolva csak azoknál a számoknál, amelyekhez van jegyzeted)"
+            android:textSize="15sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/s_out"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:text="Kimenő hívásnál is ugorjon fel"
+            android:textSize="15sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/s_after"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:text="Hívás után maradjon fent a kártya, hogy fel tudjam írni a lényeget"
+            android:textSize="15sp" />
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Hívás után ennyi idő múlva tűnjön el magától" />
+
+        <RadioGroup
+            android:id="@+id/s_hide"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton android:id="@+id/h1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1 perc" />
+            <RadioButton android:id="@+id/h3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3 perc" />
+            <RadioButton android:id="@+id/h10" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="10 perc" />
+            <RadioButton android:id="@+id/h0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Soha (én zárom be)" />
+        </RadioGroup>
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Samsung tipp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Ha néha nem ugrik fel a kártya: Beállítások → Akkumulátor → Háttérhasználati korlátok → Soha nem alvó alkalmazások → add hozzá a Hívásjegyzetet."
+            android:textSize="14sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/s_appinfo"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Alkalmazás-információ megnyitása" />
+    </LinearLayout>
+</ScrollView>
