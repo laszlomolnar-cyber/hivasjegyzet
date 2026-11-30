@@ -95,6 +95,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         OverlayService.ensureChannel(this)
+        // Fejléc: saját Lotzi logó + appnév
+        supportActionBar?.apply {
+            setDisplayShowTitleEnabled(false)
+            setDisplayShowCustomEnabled(true)
+            setCustomView(R.layout.header_logo)
+        }
 
         adapter = EntryAdapter { openDetail(it.number) }
         findViewById<RecyclerView>(R.id.list).apply {
@@ -277,6 +283,10 @@ class MainActivity : AppCompatActivity() {
     // ---------- Menü ----------
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 5, 0, "QR-kód")
+            .setIcon(android.R.drawable.ic_menu_share)
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(0, 6, 0, "Megosztás QR-kóddal")
         menu.add(0, 1, 0, "Beállítások")
         menu.add(0, 2, 1, "Próba: kártya megjelenítése")
         menu.add(0, 3, 2, "Mentés fájlba")
@@ -288,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         when (item.itemId) {
             1 -> startActivity(Intent(this, SettingsActivity::class.java))
             2 -> testOverlay()
+            5, 6 -> startActivity(Intent(this, ShareActivity::class.java))
             3 -> exportLauncher.launch("hivasjegyzet-mentes-${System.currentTimeMillis() / 1000}.json")
             4 -> importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             else -> return super.onOptionsItemSelected(item)

@@ -37,6 +37,10 @@
             android:exported="false"
             android:label="Beállítások" />
 
+        <activity
+            android:name=".ShareActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".CallReceiver"
             android:exported="true">
