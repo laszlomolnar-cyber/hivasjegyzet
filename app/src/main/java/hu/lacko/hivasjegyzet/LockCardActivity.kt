@@ -47,6 +47,14 @@ class LockCardActivity : Activity() {
         }
     }
 
+    // Ha egy előző kártya ablaka még bezárás alatt volt, az új hívás ide érkezik.
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (isFinishing) return
+        val v = OverlayController.attach(this) ?: return
+        setContentView(v)
+    }
+
     fun currentY() = window.attributes.y
 
     fun moveTo(y: Int) {

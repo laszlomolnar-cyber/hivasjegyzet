@@ -63,7 +63,19 @@ object OverlayController {
         wasRinging = true
         wasAnswered = false
         if (number.isNullOrBlank()) return
-        if (isShowing && PhoneUtil.key(currentNumber) == PhoneUtil.key(number)) return
+        if (isShowing && PhoneUtil.key(currentNumber) == PhoneUtil.key(number)) {
+            // Ugyanaz a szám hív újra, míg az előző kártya még fent van ("Hívás vége"):
+            // a kártya újra bejövő hívás lesz, gombokkal.
+            if (pendingStatus != "Bejövő hívás") {
+                handler.removeCallbacks(autoHide)
+                setStatus("Bejövő hívás")
+                view?.findViewById<View>(R.id.ov_dictate)?.visibility = View.GONE
+                refresh(ctx)
+                view?.let { showCallButtons(ctx.applicationContext, it) }
+                if (lockActivity != null) launchLock(ctx.applicationContext, 400)
+            }
+            return
+        }
         if (!shouldShow(ctx, number)) return
         show(ctx, number, "Bejövő hívás")
     }
@@ -386,12 +398,7 @@ object OverlayController {
         view = v
         fill(app, v, n, pendingStatus)
         wireButtons(app, v, { act.currentY() }) { y -> act.moveTo(y) }
-        // Csörgés közben saját Felvesz/Elutasít gomb (elég rányomni).
-        if (wasRinging && !wasAnswered && canAnswer(app)) {
-            v.findViewById<View>(R.id.ov_callbtns).visibility = View.VISIBLE
-            v.findViewById<View>(R.id.ov_answer).setOnClickListener { answerCall(app) }
-            v.findViewById<View>(R.id.ov_reject).setOnClickListener { rejectCall(app) }
-        }
+        showCallButtons(app, v)
         return v
     }
 
@@ -414,6 +421,14 @@ object OverlayController {
             val min = Prefs.autoHideMin(app)
             if (min > 0) handler.postDelayed(autoHide, min * 60_000L)
         }
+    }
+
+    /** Csörgés közben, zárt képernyőn saját Felvesz/Elutasít gomb (elég rányomni). */
+    private fun showCallButtons(app: Context, v: View) {
+        if (lockActivity == null || !wasRinging || wasAnswered || !canAnswer(app)) return
+        v.findViewById<View>(R.id.ov_callbtns).visibility = View.VISIBLE
+        v.findViewById<View>(R.id.ov_answer).setOnClickListener { answerCall(app) }
+        v.findViewById<View>(R.id.ov_reject).setOnClickListener { rejectCall(app) }
     }
 
     private fun canAnswer(ctx: Context) =
