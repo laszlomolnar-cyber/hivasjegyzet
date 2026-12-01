@@ -103,7 +103,9 @@ class MainActivity : AppCompatActivity() {
             setCustomView(R.layout.header_logo)
         }
 
-        adapter = EntryAdapter { openDetail(it.number) }
+        adapter = EntryAdapter { e ->
+            if (e.callDate > 0) callMenu(e) else openDetail(e.number)
+        }
         findViewById<RecyclerView>(R.id.list).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = this@MainActivity.adapter
@@ -191,20 +193,27 @@ class MainActivity : AppCompatActivity() {
         all = if (tabs.selectedTabPosition == 1) {
             CallInfo.recentDistinct(this).map { c ->
                 val p = db.person(c.key)
-                val notes = db.notes(c.key, 1)
+                // Ehhez a (legutóbbi) híváshoz írt jegyzetek
+                val callNotes = db.notes(c.key, 50).filter { Timeline.matches(it, c) }.sortedBy { it.created }
                 val name = p?.label?.takeIf { it.isNotBlank() }
                     ?: c.cachedName?.takeIf { it.isNotBlank() }
                     ?: CallInfo.contactName(this, c.number)
                     ?: c.number
-                val detail = p?.summary?.takeIf { it.isNotBlank() }?.let { "📌 $it" }
-                    ?: notes.firstOrNull()?.text ?: ""
+                val detail = (
+                    listOfNotNull(p?.summary?.takeIf { it.isNotBlank() }?.let { "📌 $it" }) +
+                        callNotes.map { "📝 ${it.text}" }
+                    ).joinToString("\n")
+                val d = PhoneUtil.formatDuration(c.duration)
                 Entry(
                     number = c.number,
                     title = name,
-                    sub = "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)} · ${c.number}",
+                    sub = "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)}" +
+                        (if (d.isNotEmpty()) " · $d" else "") + " · ${c.number}",
                     detail = detail,
                     hasNotes = db.hasData(c.key),
-                    searchText = "$name ${c.number} ${c.key} $detail".lowercase()
+                    searchText = "$name ${c.number} ${c.key} $detail".lowercase(),
+                    callDate = c.date,
+                    callLabel = "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)}"
                 )
             }
         } else {
@@ -277,9 +286,21 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openDetail(number: String) {
+    private fun openDetail(number: String, callDate: Long = 0) {
         if (number.isBlank()) return
-        startActivity(Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_NUMBER, number))
+        val i = Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_NUMBER, number)
+        if (callDate > 0) i.putExtra(DetailActivity.EXTRA_CALL_DATE, callDate)
+        startActivity(i)
+    }
+
+    /** Hívásra koppintva: adatlap, vagy jegyzet pont ehhez a híváshoz. */
+    private fun callMenu(e: Entry) {
+        AlertDialog.Builder(this)
+            .setTitle("${e.title}\n${e.callLabel}")
+            .setItems(arrayOf("📝 Jegyzet ehhez a híváshoz", "Adatlap megnyitása")) { _, which ->
+                if (which == 0) openDetail(e.number, e.callDate) else openDetail(e.number)
+            }
+            .show()
     }
 
     // ---------- Menü ----------

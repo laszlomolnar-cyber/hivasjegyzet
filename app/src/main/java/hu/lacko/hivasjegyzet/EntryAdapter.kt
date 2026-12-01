@@ -12,7 +12,10 @@ data class Entry(
     val sub: String,
     val detail: String,
     val hasNotes: Boolean,
-    val searchText: String
+    val searchText: String,
+    /** A hívások fülön: a hívás kezdete (0 = nem hívás) */
+    val callDate: Long = 0,
+    val callLabel: String = ""
 )
 
 class EntryAdapter(private val onClick: (Entry) -> Unit) :

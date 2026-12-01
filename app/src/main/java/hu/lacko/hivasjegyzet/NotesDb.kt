@@ -17,12 +17,14 @@ data class Note(
     val id: Long,
     val key: String,
     val text: String,
-    val created: Long
+    val created: Long,
+    /** A hívás kezdete, amihez kézzel kötöttük (0 = automatikus, idő alapján). */
+    val callDate: Long = 0
 )
 
 /** Helyi adatbázis a telefonon – semmi nem megy fel felhőbe. */
 class NotesDb private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "jegyzetek.db", null, 1) {
+    SQLiteOpenHelper(ctx.applicationContext, "jegyzetek.db", null, 2) {
 
     companion object {
         @Volatile private var inst: NotesDb? = null
@@ -44,12 +46,15 @@ class NotesDb private constructor(ctx: Context) :
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 key TEXT NOT NULL,
                 text TEXT NOT NULL,
-                created INTEGER NOT NULL)"""
+                created INTEGER NOT NULL,
+                call_date INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL("CREATE INDEX idx_note_key ON note(key)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE note ADD COLUMN call_date INTEGER NOT NULL DEFAULT 0")
+    }
 
     fun person(key: String): Person? {
         readableDatabase.rawQuery(
@@ -96,18 +101,18 @@ class NotesDb private constructor(ctx: Context) :
     fun notes(key: String, limit: Int = 1000): List<Note> {
         val out = ArrayList<Note>()
         readableDatabase.rawQuery(
-            "SELECT id, key, text, created FROM note WHERE key=? ORDER BY created DESC LIMIT $limit",
+            "SELECT id, key, text, created, call_date FROM note WHERE key=? ORDER BY created DESC LIMIT $limit",
             arrayOf(key)
         ).use { c ->
-            while (c.moveToNext()) out.add(Note(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3)))
+            while (c.moveToNext()) out.add(Note(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4)))
         }
         return out
     }
 
     fun allNotes(): List<Note> {
         val out = ArrayList<Note>()
-        readableDatabase.rawQuery("SELECT id, key, text, created FROM note ORDER BY created", null).use { c ->
-            while (c.moveToNext()) out.add(Note(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3)))
+        readableDatabase.rawQuery("SELECT id, key, text, created, call_date FROM note ORDER BY created", null).use { c ->
+            while (c.moveToNext()) out.add(Note(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4)))
         }
         return out
     }
@@ -118,10 +123,13 @@ class NotesDb private constructor(ctx: Context) :
         }
     }
 
-    fun addNote(key: String, number: String, text: String, created: Long = System.currentTimeMillis()) {
+    fun addNote(
+        key: String, number: String, text: String,
+        created: Long = System.currentTimeMillis(), callDate: Long = 0
+    ) {
         if (person(key) == null) savePerson(key, number)
         val cv = ContentValues().apply {
-            put("key", key); put("text", text); put("created", created)
+            put("key", key); put("text", text); put("created", created); put("call_date", callDate)
         }
         writableDatabase.insert("note", null, cv)
         touch(key)

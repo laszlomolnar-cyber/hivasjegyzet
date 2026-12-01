@@ -25,7 +25,7 @@ object Backup {
         root.put("notes", JSONArray().apply {
             db.allNotes().forEach { n ->
                 put(JSONObject().apply {
-                    put("key", n.key); put("text", n.text); put("created", n.created)
+                    put("key", n.key); put("text", n.text); put("created", n.created); put("call_date", n.callDate)
                 })
             }
         })
@@ -58,7 +58,7 @@ object Backup {
             val text = o.getString("text")
             val created = o.getLong("created")
             if (!db.noteExists(key, text, created)) {
-                db.addNote(key, db.person(key)?.number ?: key, text, created)
+                db.addNote(key, db.person(key)?.number ?: key, text, created, o.optLong("call_date", 0))
                 added++
             }
         }

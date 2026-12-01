@@ -10,6 +10,12 @@ import android.telecom.TelecomManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -204,7 +210,7 @@ object OverlayController {
         val key = PhoneUtil.key(number)
         val db = NotesDb.get(ctx)
         val person = db.person(key)
-        val stats = CallInfo.stats(ctx, number, 5)
+        val stats = CallInfo.stats(ctx, number, 40)
 
         v.findViewById<TextView>(R.id.ov_status).text = status
         v.findViewById<TextView>(R.id.ov_name).text = CallInfo.displayName(ctx, key, number)
@@ -220,9 +226,11 @@ object OverlayController {
             sum.alpha = 1f
         }
 
+        // Jegyzetek a hívásokhoz rendelve; ami egyik híváshoz sem tartozik, külön látszik.
+        val (timeline, loose) = Timeline.build(stats.recent, db.notes(key))
         val notesBox = v.findViewById<LinearLayout>(R.id.ov_notes)
         notesBox.removeAllViews()
-        val notes = db.notes(key, 4)
+        val notes = loose.take(4)
         v.findViewById<View>(R.id.ov_notes_title).visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
         for (n in notes) {
             val tv = TextView(v.context)
@@ -235,13 +243,29 @@ object OverlayController {
 
         val callsTv = v.findViewById<TextView>(R.id.ov_calls)
         // Az épp folyamatban lévő hívás még nincs a naplóban, így ez az előzmény.
-        val lines = stats.recent.joinToString("\n") {
-            val d = PhoneUtil.formatDuration(it.duration)
-            "${PhoneUtil.formatDateTime(it.date)} · ${CallInfo.typeLabel(it.type)}" + if (d.isNotEmpty()) " · $d" else ""
+        // Minden hívás alatt a hozzá írt jegyzetek – a kártyán végiggörgethető.
+        val sb = SpannableStringBuilder()
+        val noteColor = ctx.getColor(R.color.card_text)
+        for ((i, item) in timeline.withIndex()) {
+            if (i > 0) sb.append("\n")
+            val c = item.call
+            val d = PhoneUtil.formatDuration(c.duration)
+            val head = "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)}" + if (d.isNotEmpty()) " · $d" else ""
+            val hs = sb.length
+            sb.append(head)
+            if (item.notes.isNotEmpty()) sb.setSpan(StyleSpan(Typeface.BOLD), hs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            for (n in item.notes) {
+                sb.append("\n")
+                val ns = sb.length
+                sb.append("   📝 ").append(n.text)
+                sb.setSpan(ForegroundColorSpan(noteColor), ns, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(RelativeSizeSpan(1.08f), ns, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
-        v.findViewById<View>(R.id.ov_calls_title).visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        callsTv.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        callsTv.text = lines
+        val empty = sb.isEmpty()
+        v.findViewById<View>(R.id.ov_calls_title).visibility = if (empty) View.GONE else View.VISIBLE
+        callsTv.visibility = if (empty) View.GONE else View.VISIBLE
+        callsTv.text = sb
 
         applyCollapsed(v)
     }

@@ -25,6 +25,7 @@ class DetailActivity : AppCompatActivity() {
         const val EXTRA_NUMBER = "number"
         const val EXTRA_FOCUS_NOTE = "focus_note"
         const val EXTRA_DICTATE = "dictate"
+        const val EXTRA_CALL_DATE = "call_date"
     }
 
     private lateinit var number: String
@@ -34,6 +35,9 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var newNoteEt: EditText
     private var loadedLabel = ""
     private var loadedSummary = ""
+    /** Melyik híváshoz kerüljön az új jegyzet (0 = automatikus, idő alapján). */
+    private var targetCallDate = 0L
+    private var targetCallLabel = ""
 
     private val db get() = NotesDb.get(this)
 
@@ -118,8 +122,13 @@ class DetailActivity : AppCompatActivity() {
         labelEt.setText(loadedLabel)
         summaryEt.setText(loadedSummary)
         newNoteEt.setText("")
+        targetCallDate = 0L
         render()
-        if (i.getBooleanExtra(EXTRA_DICTATE, false)) {
+        val cd = i.getLongExtra(EXTRA_CALL_DATE, 0L)
+        if (cd > 0) {
+            val c = CallInfo.stats(this, number, 200).recent.firstOrNull { it.date == cd }
+            setTarget(cd, c?.let { callLabel(it) } ?: PhoneUtil.formatDateTime(cd))
+        } else if (i.getBooleanExtra(EXTRA_DICTATE, false)) {
             newNoteEt.requestFocus()
             newNoteEt.postDelayed({ dictate(newNoteEt) }, 400)
         } else if (i.getBooleanExtra(EXTRA_FOCUS_NOTE, false)) {
@@ -140,48 +149,91 @@ class DetailActivity : AppCompatActivity() {
             number + if (contact == null) "  (nincs a névjegyzékben)" else ""
         labelEt.hint = contact ?: "pl. Kovács Béla – bérlő, Kossuth u. 12."
 
-        val stats = CallInfo.stats(this, number, 30)
+        val stats = CallInfo.stats(this, number, 100)
         findViewById<TextView>(R.id.d_stats).text = CallInfo.statsLine(stats)
-        findViewById<TextView>(R.id.d_calls).text =
-            if (stats.recent.isEmpty()) "Nincs hívás a hívásnaplóban."
-            else stats.recent.joinToString("\n") {
-                val d = PhoneUtil.formatDuration(it.duration)
-                "${PhoneUtil.formatDate(it.date)} · ${CallInfo.typeLabel(it.type)}" + if (d.isNotEmpty()) " · $d" else ""
-            }
-
+        // Napló: a hívások a hozzájuk írt jegyzetekkel, és a hívás nélküli jegyzetek, időrendben.
         val box = findViewById<LinearLayout>(R.id.d_notes)
         box.removeAllViews()
-        val notes = db.notes(key)
-        if (notes.isEmpty()) {
+        val (timeline, loose) = Timeline.build(stats.recent, db.notes(key))
+        val items = ArrayList<Pair<Long, () -> Unit>>()
+        for (item in timeline) items.add(item.call.date to { addCallRow(box, item) })
+        for (n in loose) items.add(n.created to { addNoteView(box, n, PhoneUtil.formatDate(n.created), 0) })
+        if (items.isEmpty()) {
             box.addView(TextView(this).apply {
-                text = "Még nincs jegyzet."
+                text = "Még nincs se hívás, se jegyzet."
                 setTextColor(getColor(R.color.card_muted))
                 setPadding(0, dp(6), 0, 0)
             })
         }
-        for (n in notes) {
-            val tv = TextView(this).apply {
-                text = "${PhoneUtil.formatDate(n.created)}\n${n.text}"
-                setTextColor(getColor(R.color.card_text))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setBackgroundResource(R.drawable.summary_bg)
-                background.mutate().alpha = 110
-                isLongClickable = true
-                setOnLongClickListener { noteMenu(n); true }
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-            box.addView(tv, lp)
+        items.sortedByDescending { it.first }.forEach { it.second() }
+    }
+
+    private fun callLabel(c: CallEntry): String {
+        val d = PhoneUtil.formatDuration(c.duration)
+        return "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)}" + if (d.isNotEmpty()) " · $d" else ""
+    }
+
+    private fun addCallRow(box: LinearLayout, item: Timeline.CallWithNotes) {
+        val c = item.call
+        val head = TextView(this).apply {
+            text = "📞 " + callLabel(c) + if (item.notes.isEmpty()) "   ＋ jegyzet" else ""
+            setTextColor(getColor(if (item.notes.isEmpty()) R.color.card_muted else R.color.card_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            if (item.notes.isNotEmpty()) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(2))
+            setOnClickListener { setTarget(c.date, callLabel(c)) }
         }
+        box.addView(head)
+        for (n in item.notes) addNoteView(box, n, PhoneUtil.formatDateTime(n.created), dp(18))
+    }
+
+    private fun addNoteView(box: LinearLayout, n: Note, header: String, indent: Int) {
+        val tv = TextView(this).apply {
+            text = "$header\n${n.text}"
+            setTextColor(getColor(R.color.card_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundResource(R.drawable.summary_bg)
+            background.mutate().alpha = 110
+            isLongClickable = true
+            setOnLongClickListener { noteMenu(n); true }
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6); marginStart = indent }
+        box.addView(tv, lp)
+    }
+
+    /** Kiválasztott hívás: az új jegyzet ehhez kerül. */
+    private fun setTarget(callDate: Long, label: String) {
+        targetCallDate = callDate
+        targetCallLabel = label
+        val tv = findViewById<TextView>(R.id.d_call_target)
+        tv.text = "📞 Jegyzet ehhez a híváshoz: $label   ✕"
+        tv.visibility = View.VISIBLE
+        tv.setOnClickListener { clearTarget() }
+        newNoteEt.requestFocus()
+        findViewById<View>(R.id.scroll).post {
+            (findViewById<View>(R.id.scroll) as android.widget.ScrollView).smoothScrollTo(0, tv.top - dp(40))
+        }
+        newNoteEt.postDelayed({
+            getSystemService(InputMethodManager::class.java)
+                ?.showSoftInput(newNoteEt, InputMethodManager.SHOW_IMPLICIT)
+        }, 300)
+    }
+
+    private fun clearTarget() {
+        targetCallDate = 0L
+        targetCallLabel = ""
+        findViewById<TextView>(R.id.d_call_target).visibility = View.GONE
     }
 
     private fun addNote() {
         val t = newNoteEt.text.toString().trim()
         if (t.isEmpty()) { toast("Írj be valamit."); return }
         saveFields(force = false)
-        db.addNote(key, number, t)
+        db.addNote(key, number, t, callDate = targetCallDate)
+        clearTarget()
         newNoteEt.setText("")
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(newNoteEt.windowToken, 0)
         render()

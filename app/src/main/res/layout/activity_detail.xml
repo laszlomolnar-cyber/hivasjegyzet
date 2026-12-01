@@ -113,6 +113,20 @@
             style="@style/SectionTitle"
             android:text="Új jegyzet (dátummal kerül a naplóba)" />
 
+        <TextView
+            android:id="@+id/d_call_target"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/summary_bg"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/card_text"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <EditText
             android:id="@+id/d_new_note"
             android:layout_width="match_parent"
@@ -146,7 +160,14 @@
 
         <TextView
             style="@style/SectionTitle"
-            android:text="Jegyzetnapló (hosszan nyomva szerkeszthető / törölhető)" />
+            android:text="Napló: hívások és jegyzetek időrendben" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Hívásra koppintva jegyzetet írhatsz hozzá. Jegyzetet hosszan nyomva szerkesztheted / törölheted."
+            android:textColor="@color/card_muted"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:id="@+id/d_notes"
@@ -155,11 +176,14 @@
             android:orientation="vertical" />
 
         <TextView
+            android:id="@+id/d_calls_title"
             style="@style/SectionTitle"
-            android:text="Hívás-előzmények" />
+            android:text="Hívás-előzmények"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/d_calls"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:lineSpacingExtra="3dp"
