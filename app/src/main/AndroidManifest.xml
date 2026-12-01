@@ -41,6 +41,19 @@
             android:name=".ShareActivity"
             android:exported="false" />
 
+        <!-- Lezárt képernyőn megjelenő kártya: csak a képernyő felső részét foglalja el,
+             alatta a Samsung hívásgombjai használhatók maradnak. -->
+        <activity
+            android:name=".LockCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:noHistory="false"
+            android:showWhenLocked="true"
+            android:taskAffinity="hu.lacko.hivasjegyzet.zartkartya"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:turnScreenOn="true" />
+
         <receiver
             android:name=".CallReceiver"
             android:exported="true">

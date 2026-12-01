@@ -1,6 +1,10 @@
 package hu.lacko.hivasjegyzet
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -36,7 +40,14 @@ object OverlayController {
     private var appCtx: Context? = null
     private val autoHide = Runnable { appCtx?.let { hide(it) } }
 
-    val isShowing get() = view != null
+    // Lezárt képernyőn a kártya egy saját, átlátszó képernyőn (LockCardActivity) jelenik meg,
+    // mert a lebegő ablakot az Android a lezárt képernyő mögé teszi.
+    private var lockActivity: LockCardActivity? = null
+    private var lockPending = false
+    private var pendingStatus = ""
+    private var presentReceiver: BroadcastReceiver? = null
+
+    val isShowing get() = view != null || lockPending || lockActivity != null
 
     // ---------- Hívásállapotok ----------
 
@@ -55,6 +66,11 @@ object OverlayController {
             if (wasRinging) {
                 wasAnswered = true
                 setStatus("Beszélgetés folyamatban")
+                pendingStatus = "Beszélgetés folyamatban"
+            }
+            // Felvételkor a Samsung hívásképernyője elénk ugorhat – visszahozzuk a kártyát.
+            if (lockActivity != null || lockPending) {
+                ctx.applicationContext.let { launchLock(it, 700); launchLock(it, 2000) }
             }
             return
         }
@@ -100,6 +116,11 @@ object OverlayController {
         hide(app)
         handler.removeCallbacks(autoHide)
 
+        if (isLocked(app)) {
+            showLocked(app, number, status)
+            return
+        }
+
         val themed = ContextThemeWrapper(app, R.style.Theme_Hivasjegyzet)
         val v = LayoutInflater.from(themed).inflate(R.layout.overlay_card, null)
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -125,7 +146,10 @@ object OverlayController {
         view = v
         params = lp
         fill(app, v, number, status)
-        wireButtons(app, v, wm, lp)
+        wireButtons(app, v, { lp.y }) { y ->
+            lp.y = y
+            try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
+        }
 
         try {
             wm.addView(v, lp)
@@ -138,10 +162,21 @@ object OverlayController {
 
     fun hide(ctx: Context) {
         handler.removeCallbacks(autoHide)
-        val v = view ?: return
-        try {
-            (ctx.applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v)
-        } catch (e: Exception) {
+        val app = ctx.applicationContext
+        val act = lockActivity
+        val wasLock = act != null || lockPending
+        lockActivity = null
+        lockPending = false
+        unregisterPresent(app)
+        val v = view
+        if (!wasLock && v == null) return
+        if (act != null) {
+            try { act.finish() } catch (_: Exception) {}
+        } else if (v != null) {
+            try {
+                (app.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v)
+            } catch (e: Exception) {
+            }
         }
         view = null
         params = null
@@ -158,6 +193,7 @@ object OverlayController {
     }
 
     private fun setStatus(s: String) {
+        pendingStatus = s
         view?.findViewById<TextView>(R.id.ov_status)?.text = s
     }
 
@@ -215,7 +251,7 @@ object OverlayController {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun wireButtons(app: Context, v: View, wm: WindowManager, lp: WindowManager.LayoutParams) {
+    private fun wireButtons(app: Context, v: View, getY: () -> Int, moveTo: (Int) -> Unit) {
         v.findViewById<View>(R.id.ov_close).setOnClickListener { hide(app) }
         v.findViewById<View>(R.id.ov_min).setOnClickListener {
             collapsed = !collapsed
@@ -233,19 +269,16 @@ object OverlayController {
         header.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startY = lp.y; touchY = e.rawY; moved = false; true
+                    startY = getY(); touchY = e.rawY; moved = false; true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = (e.rawY - touchY).toInt()
                     if (abs(dy) > dp(app, 6)) moved = true
-                    if (moved) {
-                        lp.y = (startY + dy).coerceAtLeast(0)
-                        try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
-                    }
+                    if (moved) moveTo((startY + dy).coerceAtLeast(0))
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) Prefs.setOverlayY(app, lp.y)
+                    if (moved) Prefs.setOverlayY(app, getY())
                     else { collapsed = !collapsed; applyCollapsed(v) }
                     true
                 }
@@ -254,8 +287,21 @@ object OverlayController {
         }
     }
 
-    private fun openDetail(app: Context, focusNote: Boolean, dictate: Boolean = false) {
+    private fun openDetail(app: Context, focusNote: Boolean, dictate: Boolean = false, afterUnlock: Boolean = false) {
         val n = currentNumber ?: return
+        // Lezárt telefonon előbb fel kell oldani (ujjlenyomat/PIN), utána nyílik a jegyzet.
+        val act = lockActivity
+        if (act != null && !afterUnlock && isLocked(app)) {
+            try {
+                val km = app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                km.requestDismissKeyguard(act, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        handler.postDelayed({ openDetail(app, focusNote, dictate, afterUnlock = true) }, 300)
+                    }
+                })
+            } catch (_: Exception) {}
+            return
+        }
         val i = Intent(app, DetailActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(DetailActivity.EXTRA_NUMBER, n)
@@ -266,6 +312,96 @@ object OverlayController {
         collapsed = true
         view?.let { applyCollapsed(it) }
         try { app.startActivity(i) } catch (_: Exception) {}
+    }
+
+    // ---------- Lezárt képernyő ----------
+
+    private fun isLocked(ctx: Context) = try {
+        (ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    } catch (_: Exception) { false }
+
+    private fun showLocked(app: Context, number: String, status: String) {
+        currentNumber = number
+        collapsed = false
+        pendingStatus = status
+        lockPending = true
+        registerPresent(app)
+        // Kis késleltetés, hogy a Samsung hívásképernyője már fent legyen, és a kártya fölé kerüljön.
+        launchLock(app, 400)
+        launchLock(app, 1500)
+        OverlayService.start(app, notifTitle(app, number), notifText(app, number))
+    }
+
+    private fun launchLock(app: Context, delayMs: Long) {
+        handler.postDelayed({
+            if (!lockPending && lockActivity == null) return@postDelayed
+            val i = Intent(app, LockCardActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
+            try { app.startActivity(i) } catch (_: Exception) {}
+        }, delayMs)
+    }
+
+    /** A LockCardActivity hívja: elkészíti benne a kártyát. */
+    fun attach(act: LockCardActivity): View? {
+        val app = act.applicationContext
+        appCtx = app
+        val n = currentNumber ?: return null
+        if (!lockPending && lockActivity == null) return null
+        if (lockActivity === act && view != null) return null
+        lockActivity = act
+        lockPending = false
+
+        val themed = ContextThemeWrapper(act, R.style.Theme_Hivasjegyzet)
+        val v = LayoutInflater.from(themed).inflate(R.layout.overlay_card, null)
+        val margin = dp(app, 8)
+        v.setPadding(margin, 0, margin, 0)
+        view = v
+        fill(app, v, n, pendingStatus)
+        wireButtons(app, v, { act.currentY() }) { y -> act.moveTo(y) }
+        return v
+    }
+
+    /** A LockCardActivity bezárult (pl. Vissza gomb) – a kártya is záruljon. */
+    fun detached(act: LockCardActivity) {
+        if (lockActivity === act) hide(act.applicationContext)
+    }
+
+    /** Feloldás után a kártya átköltözik a megszokott lebegő ablakba. */
+    private fun toOverlay(app: Context) {
+        if (lockActivity == null && !lockPending) return
+        val n = currentNumber ?: return
+        val status = view?.findViewById<TextView>(R.id.ov_status)?.text?.toString() ?: pendingStatus
+        val wasCollapsed = collapsed
+        show(app, n, status)
+        collapsed = wasCollapsed
+        view?.let { applyCollapsed(it) }
+        if (status.startsWith("Hívás vége") || status.startsWith("Nem fogadott")) {
+            view?.findViewById<View>(R.id.ov_dictate)?.visibility = View.VISIBLE
+            val min = Prefs.autoHideMin(app)
+            if (min > 0) handler.postDelayed(autoHide, min * 60_000L)
+        }
+    }
+
+    private fun registerPresent(app: Context) {
+        if (presentReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                handler.postDelayed({ toOverlay(app) }, 300)
+            }
+        }
+        presentReceiver = r
+        try {
+            val f = IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_EXPORTED)
+            else app.registerReceiver(r, f)
+        } catch (_: Exception) { presentReceiver = null }
+    }
+
+    private fun unregisterPresent(app: Context) {
+        val r = presentReceiver ?: return
+        presentReceiver = null
+        try { app.unregisterReceiver(r) } catch (_: Exception) {}
     }
 
     private fun notifTitle(ctx: Context, number: String) =

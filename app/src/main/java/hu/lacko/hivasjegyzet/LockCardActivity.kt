@@ -1,0 +1,52 @@
+package hu.lacko.hivasjegyzet
+
+import android.app.Activity
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.WindowManager
+
+/**
+ * Lezárt képernyőn ez mutatja a hívó kártyáját.
+ * Csak a képernyő felső részét foglalja el (ugyanakkora, mint a lebegő kártya),
+ * a többi átlátszó, így a Samsung zöld/piros gombja alatta használható marad.
+ */
+class LockCardActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+        // A kártyán kívüli érintések a mögötte lévő hívásképernyőhöz jutnak.
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.TOP or Gravity.START)
+        window.attributes = window.attributes.apply { y = Prefs.overlayY(this@LockCardActivity) }
+
+        val v = OverlayController.attach(this)
+        if (v == null) {
+            finish(); return
+        }
+        setContentView(v)
+    }
+
+    fun currentY() = window.attributes.y
+
+    fun moveTo(y: Int) {
+        window.attributes = window.attributes.apply { this.y = y }
+    }
+
+    override fun onDestroy() {
+        OverlayController.detached(this)
+        super.onDestroy()
+    }
+}
