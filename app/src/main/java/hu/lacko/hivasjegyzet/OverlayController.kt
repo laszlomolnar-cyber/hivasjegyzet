@@ -5,6 +5,8 @@ import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.os.Build
+import android.content.pm.PackageManager
+import android.telecom.TelecomManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -194,6 +196,7 @@ object OverlayController {
 
     private fun setStatus(s: String) {
         pendingStatus = s
+        view?.findViewById<View>(R.id.ov_callbtns)?.visibility = View.GONE
         view?.findViewById<TextView>(R.id.ov_status)?.text = s
     }
 
@@ -359,6 +362,12 @@ object OverlayController {
         view = v
         fill(app, v, n, pendingStatus)
         wireButtons(app, v, { act.currentY() }) { y -> act.moveTo(y) }
+        // Csörgés közben saját Felvesz/Elutasít gomb (elég rányomni).
+        if (wasRinging && !wasAnswered && canAnswer(app)) {
+            v.findViewById<View>(R.id.ov_callbtns).visibility = View.VISIBLE
+            v.findViewById<View>(R.id.ov_answer).setOnClickListener { answerCall(app) }
+            v.findViewById<View>(R.id.ov_reject).setOnClickListener { rejectCall(app) }
+        }
         return v
     }
 
@@ -381,6 +390,28 @@ object OverlayController {
             val min = Prefs.autoHideMin(app)
             if (min > 0) handler.postDelayed(autoHide, min * 60_000L)
         }
+    }
+
+    private fun canAnswer(ctx: Context) =
+        ctx.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun answerCall(app: Context) {
+        try {
+            (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).acceptRingingCall()
+            view?.findViewById<View>(R.id.ov_callbtns)?.visibility = View.GONE
+        } catch (_: Exception) {}
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun rejectCall(app: Context) {
+        if (Build.VERSION.SDK_INT < 28) return
+        try {
+            (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).endCall()
+            view?.findViewById<View>(R.id.ov_callbtns)?.visibility = View.GONE
+        } catch (_: Exception) {}
     }
 
     private fun registerPresent(app: Context) {

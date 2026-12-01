@@ -43,7 +43,8 @@ class MainActivity : AppCompatActivity() {
             val l = mutableListOf(
                 Manifest.permission.READ_CONTACTS,
                 Manifest.permission.READ_CALL_LOG,
-                Manifest.permission.READ_PHONE_STATE
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.ANSWER_PHONE_CALLS
             )
             if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
             return l.toTypedArray()
@@ -149,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         if (Manifest.permission.READ_CONTACTS in rt) missing.add("• Névjegyek olvasása (nevek megjelenítése)")
         if (Manifest.permission.READ_CALL_LOG in rt) missing.add("• Hívásnapló (mikor, hányszor hívott)")
         if (Manifest.permission.READ_PHONE_STATE in rt) missing.add("• Telefonhívások (a bejövő hívás észleléséhez)")
+        if (Manifest.permission.ANSWER_PHONE_CALLS in rt) missing.add("• Hívások fogadása (Felvesz/Elutasít gomb a kártyán zárt képernyőn)")
         if (Build.VERSION.SDK_INT >= 33 && Manifest.permission.POST_NOTIFICATIONS in rt)
             missing.add("• Értesítések (lezárt képernyőn is látszik a jegyzet)")
         if (!Settings.canDrawOverlays(this)) missing.add("• Megjelenítés más alkalmazások felett (a felugró kártyához)")
