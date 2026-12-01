@@ -28,15 +28,23 @@ class LockCardActivity : Activity() {
         // A kártyán kívüli érintések a mögötte lévő hívásképernyőhöz jutnak.
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
-        window.setGravity(Gravity.TOP or Gravity.START)
-        window.attributes = window.attributes.apply { y = Prefs.overlayY(this@LockCardActivity) }
 
         val v = OverlayController.attach(this)
         if (v == null) {
             finish(); return
         }
         setContentView(v)
+        // A lebegő ablak méretét a rendszer a setContentView-ban visszaállítja,
+        // ezért utána állítjuk teljes szélességre, a képernyő tetejére.
+        window.decorView.setPadding(0, 0, 0, 0)
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.TOP or Gravity.START)
+        window.attributes = window.attributes.apply {
+            x = 0
+            y = 0
+            horizontalMargin = 0f
+            verticalMargin = 0f
+        }
     }
 
     fun currentY() = window.attributes.y
