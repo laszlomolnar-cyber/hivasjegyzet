@@ -325,6 +325,9 @@ object OverlayController {
             applyCollapsed(v)
         }
         v.findViewById<View>(R.id.ov_open).setOnClickListener { openDetail(app, false) }
+        // A jegyzetekre / hívásnaplóra koppintva nyílik az adatlap, ott szerkeszthetők.
+        v.findViewById<View>(R.id.ov_calls).setOnClickListener { openDetail(app, false) }
+        v.findViewById<View>(R.id.ov_notes).setOnClickListener { openDetail(app, false) }
         v.findViewById<View>(R.id.ov_note).setOnClickListener { openDetail(app, true) }
         v.findViewById<View>(R.id.ov_dictate).setOnClickListener { openDetail(app, true, dictate = true) }
 

@@ -298,7 +298,7 @@ class MainActivity : AppCompatActivity() {
     private fun callMenu(e: Entry) {
         AlertDialog.Builder(this)
             .setTitle("${e.title}\n${e.callLabel}")
-            .setItems(arrayOf("📝 Jegyzet ehhez a híváshoz", "Adatlap megnyitása")) { _, which ->
+            .setItems(arrayOf("📝 Új jegyzet ehhez a híváshoz", "✏️ Jegyzetek szerkesztése / adatlap")) { _, which ->
                 if (which == 0) openDetail(e.number, e.callDate) else openDetail(e.number)
             }
             .show()

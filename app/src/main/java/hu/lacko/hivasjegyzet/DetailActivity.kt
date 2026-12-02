@@ -192,14 +192,16 @@ class DetailActivity : AppCompatActivity() {
 
     private fun addNoteView(box: LinearLayout, n: Note, header: String, indent: Int) {
         val tv = TextView(this).apply {
-            text = "$header\n${n.text}"
+            text = "$header   ✏️\n${n.text}"
             setTextColor(getColor(R.color.card_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(dp(10), dp(8), dp(10), dp(8))
             setBackgroundResource(R.drawable.summary_bg)
             background.mutate().alpha = 110
+            // Koppintásra (vagy hosszan nyomva) szerkeszthető, mentés után is bármikor.
+            setOnClickListener { editNote(n) }
             isLongClickable = true
-            setOnLongClickListener { noteMenu(n); true }
+            setOnLongClickListener { editNote(n); true }
         }
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -264,18 +266,48 @@ class DetailActivity : AppCompatActivity() {
     private fun editNote(n: Note) {
         val et = EditText(this).apply {
             setText(n.text)
+            setSelection(n.text.length)
             minLines = 3
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
-        val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(10), dp(20), 0); addView(et) }
-        AlertDialog.Builder(this)
-            .setTitle("Jegyzet szerkesztése")
+        val del = TextView(this).apply {
+            text = "🗑  Jegyzet törlése"
+            setTextColor(0xFFC62828.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(0, dp(14), 0, dp(4))
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+            addView(et); addView(del)
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Jegyzet · " + PhoneUtil.formatDateTime(n.created))
             .setView(wrap)
             .setPositiveButton("Mentés") { _, _ ->
                 val t = et.text.toString().trim()
-                if (t.isNotEmpty()) { db.updateNote(n.id, t); render(); OverlayController.refresh(this) }
+                if (t.isNotEmpty()) {
+                    db.updateNote(n.id, t); render(); OverlayController.refresh(this)
+                    toast("Jegyzet mentve.")
+                }
             }
+            .setNeutralButton("🎤 Diktálás", null)
             .setNegativeButton("Mégse", null)
             .show()
+        // A Diktálás ne zárja be az ablakot, csak hozzáírja a szöveget.
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { dictate(et) }
+        del.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setMessage("Biztosan törlöd ezt a jegyzetet?")
+                .setPositiveButton("Törlés") { _, _ ->
+                    db.deleteNote(n.id); render(); OverlayController.refresh(this)
+                    dlg.dismiss()
+                }
+                .setNegativeButton("Mégse", null)
+                .show()
+        }
     }
 
     /** Megnevezés + összefoglaló mentése, ha változott. */

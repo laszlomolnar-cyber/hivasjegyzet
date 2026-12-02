@@ -165,7 +165,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Hívásra koppintva jegyzetet írhatsz hozzá. Jegyzetet hosszan nyomva szerkesztheted / törölheted."
+            android:text="Hívásra koppintva jegyzetet írhatsz hozzá. Jegyzetre (✏️) koppintva bármikor szerkesztheted vagy törölheted."
             android:textColor="@color/card_muted"
             android:textSize="12sp" />
 
