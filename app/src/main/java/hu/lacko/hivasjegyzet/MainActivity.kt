@@ -195,10 +195,8 @@ class MainActivity : AppCompatActivity() {
                 val p = db.person(c.key)
                 // Ehhez a (legutóbbi) híváshoz írt jegyzetek
                 val callNotes = db.notes(c.key, 50).filter { Timeline.matches(it, c) }.sortedBy { it.created }
-                val name = p?.label?.takeIf { it.isNotBlank() }
-                    ?: c.cachedName?.takeIf { it.isNotBlank() }
-                    ?: CallInfo.contactName(this, c.number)
-                    ?: c.number
+                val who = CallInfo.who(this, c.key, c.number, c.cachedName)
+                val name = who.title
                 val detail = (
                     listOfNotNull(p?.summary?.takeIf { it.isNotBlank() }?.let { "📌 $it" }) +
                         callNotes.map { "📝 ${it.text}" }
@@ -208,7 +206,8 @@ class MainActivity : AppCompatActivity() {
                     number = c.number,
                     title = name,
                     sub = "${PhoneUtil.formatDateTime(c.date)} · ${CallInfo.typeLabel(c.type)}" +
-                        (if (d.isNotEmpty()) " · $d" else "") + " · ${c.number}",
+                        (if (d.isNotEmpty()) " · $d" else ""),
+                    subRight = who.numberRight,
                     detail = detail,
                     hasNotes = db.hasData(c.key),
                     searchText = "$name ${c.number} ${c.key} $detail".lowercase(),
@@ -219,13 +218,15 @@ class MainActivity : AppCompatActivity() {
         } else {
             db.allPersons().map { p ->
                 val notes = db.notes(p.key, 50)
-                val name = CallInfo.displayName(this, p.key, p.number)
+                val who = CallInfo.who(this, p.key, p.number)
+                val name = who.title
                 val last = notes.firstOrNull()
                 val detail = p.summary.takeIf { it.isNotBlank() }?.let { "📌 $it" } ?: last?.text ?: ""
                 Entry(
                     number = p.number,
                     title = name,
-                    sub = p.number + (last?.let { " · utolsó jegyzet: ${PhoneUtil.formatDateTime(it.created)}" } ?: ""),
+                    sub = last?.let { PhoneUtil.formatDateTime(it.created) } ?: "",
+                    subRight = who.numberRight,
                     detail = detail,
                     hasNotes = false,
                     searchText = (listOf(name, p.number, p.key, p.summary) + notes.map { it.text })

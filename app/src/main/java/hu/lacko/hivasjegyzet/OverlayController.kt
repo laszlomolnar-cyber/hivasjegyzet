@@ -225,8 +225,12 @@ object OverlayController {
         val stats = CallInfo.stats(ctx, number, 40)
 
         v.findViewById<TextView>(R.id.ov_status).text = status
-        v.findViewById<TextView>(R.id.ov_name).text = CallInfo.displayName(ctx, key, number)
-        v.findViewById<TextView>(R.id.ov_number).text = number
+        val who = CallInfo.who(ctx, key, number)
+        v.findViewById<TextView>(R.id.ov_name).text = who.title
+        v.findViewById<TextView>(R.id.ov_number).apply {
+            text = who.numberRight
+            visibility = if (who.numberRight.isBlank()) View.GONE else View.VISIBLE
+        }
         v.findViewById<TextView>(R.id.ov_stats).text = CallInfo.statsLine(stats)
 
         val sum = v.findViewById<TextView>(R.id.ov_summary)
@@ -246,7 +250,7 @@ object OverlayController {
         v.findViewById<View>(R.id.ov_notes_title).visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
         for (n in notes) {
             val tv = TextView(v.context)
-            tv.text = "${PhoneUtil.formatDateTime(n.created)}:  ${n.text}"
+            tv.text = "${PhoneUtil.formatDateTime(n.created)}\n${n.text}"
             tv.setTextColor(ctx.getColor(R.color.card_text))
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             tv.setPadding(0, dp(ctx, 4), 0, dp(ctx, 2))

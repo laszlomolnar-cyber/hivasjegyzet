@@ -1,9 +1,9 @@
 package hu.lacko.hivasjegyzet
 
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 object PhoneUtil {
 
@@ -24,36 +24,42 @@ object PhoneUtil {
         return d
     }
 
-    private val hu = Locale("hu", "HU")
+    private val honapok = arrayOf(
+        "jan.", "febr.", "márc.", "ápr.", "máj.", "jún.",
+        "júl.", "aug.", "szept.", "okt.", "nov.", "dec."
+    )
+    private val napok = arrayOf("hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap")
 
+    /**
+     * Egységes időpont mindenhol:
+     *  ma · dec. 2. 07:40 | tegnap · dec. 1. 16:20 | hétfő · nov. 30. 10:05 |
+     *  múlt hét kedd · nov. 24. 14:32 | 2 hete kedd · nov. 17. 14:32 |
+     *  nem idei: … · 25. dec. 3. 11:00   (a hét hétfőn kezdődik)
+     */
     fun formatDateTime(millis: Long): String {
         if (millis <= 0) return "-"
-        val now = Calendar.getInstance()
-        val c = Calendar.getInstance().apply { timeInMillis = millis }
-        val time = SimpleDateFormat("HH:mm", hu).format(Date(millis))
-        val sameYear = now.get(Calendar.YEAR) == c.get(Calendar.YEAR)
-        val dayDiff = daysBetween(c, now)
-        return when {
-            dayDiff == 0 -> "ma $time"
-            dayDiff == 1 -> "tegnap $time"
-            dayDiff in 2..6 -> "$dayDiff napja, $time"
-            sameYear -> SimpleDateFormat("MMM d. HH:mm", hu).format(Date(millis))
-            else -> SimpleDateFormat("yyyy. MMM d. HH:mm", hu).format(Date(millis))
+        val zone = ZoneId.systemDefault()
+        val dt = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
+        val d = dt.toLocalDate()
+        val today = LocalDate.now(zone)
+        val nap = napok[d.dayOfWeek.value - 1]
+        val ezAHet = today.minusDays(today.dayOfWeek.value - 1L)
+        val azAHet = d.minusDays(d.dayOfWeek.value - 1L)
+        val hetek = ChronoUnit.WEEKS.between(azAHet, ezAHet)
+        val rel = when {
+            d == today -> "ma"
+            d == today.minusDays(1) -> "tegnap"
+            hetek <= 0 -> nap
+            hetek == 1L -> "múlt hét $nap"
+            else -> "$hetek hete $nap"
         }
+        val ev = if (d.year != today.year) "%02d. ".format(d.year % 100) else ""
+        val datum = "$ev${honapok[d.monthValue - 1]} ${d.dayOfMonth}."
+        return "$rel · $datum %02d:%02d".format(dt.hour, dt.minute)
     }
 
-    fun formatDate(millis: Long): String =
-        SimpleDateFormat("yyyy.MM.dd. HH:mm", hu).format(Date(millis))
-
-    private fun daysBetween(a: Calendar, b: Calendar): Int {
-        val x = a.clone() as Calendar
-        val y = b.clone() as Calendar
-        for (cal in listOf(x, y)) {
-            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-        }
-        return ((y.timeInMillis - x.timeInMillis) / 86_400_000L).toInt()
-    }
+    /** Ugyanaz a forma, mint a formatDateTime – hogy mindenhol egyforma legyen. */
+    fun formatDate(millis: Long): String = formatDateTime(millis)
 
     fun formatDuration(sec: Long): String {
         if (sec <= 0) return ""

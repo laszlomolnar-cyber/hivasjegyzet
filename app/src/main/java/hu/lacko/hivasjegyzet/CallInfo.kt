@@ -45,15 +45,26 @@ object CallInfo {
         }
     }
 
-    /** Megjelenítendő név: saját megnevezés, különben a telefonkönyvi név. */
-    fun displayName(ctx: Context, key: String, number: String): String {
-        val label = NotesDb.get(ctx).person(key)?.label
-        if (!label.isNullOrBlank()) {
-            val cn = contactName(ctx, number)
-            return if (cn != null && cn != label) "$label ($cn)" else label
+    /**
+     * Mit írjunk ki egy számhoz:
+     *  - telefonkönyvben van → csak a név, a szám sehol
+     *  - nincs, de van saját megnevezés → név, a szám a dátumsor jobb oldalán
+     *  - egyik sincs → a név helyén maga a szám, máshol nem
+     */
+    data class Who(val title: String, val numberRight: String)
+
+    fun who(ctx: Context, key: String, number: String, cachedName: String? = null): Who {
+        val label = NotesDb.get(ctx).person(key)?.label?.takeIf { it.isNotBlank() }
+        val contact = contactName(ctx, number) ?: cachedName?.takeIf { it.isNotBlank() }
+        return when {
+            contact != null -> Who(if (label != null && label != contact) "$label ($contact)" else label ?: contact, "")
+            label != null -> Who(label, number)
+            else -> Who(number, "")
         }
-        return contactName(ctx, number) ?: "Ismeretlen szám"
     }
+
+    /** Megjelenítendő név (lásd: who). */
+    fun displayName(ctx: Context, key: String, number: String): String = who(ctx, key, number).title
 
     fun typeLabel(type: Int): String = when (type) {
         CallLog.Calls.INCOMING_TYPE -> "↙ bejövő"

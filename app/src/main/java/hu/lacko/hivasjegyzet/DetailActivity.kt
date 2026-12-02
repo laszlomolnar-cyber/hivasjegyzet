@@ -141,12 +141,15 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val name = CallInfo.displayName(this, key, number)
-        title = name
-        findViewById<TextView>(R.id.d_name).text = name
+        val who = CallInfo.who(this, key, number)
+        title = who.title
+        findViewById<TextView>(R.id.d_name).text = who.title
         val contact = CallInfo.contactName(this, number)
-        findViewById<TextView>(R.id.d_number).text =
-            number + if (contact == null) "  (nincs a névjegyzékben)" else ""
+        // A szám csak akkor látszik, ha nincs a telefonkönyvben, de van saját megnevezése.
+        findViewById<TextView>(R.id.d_number).apply {
+            text = who.numberRight
+            visibility = if (who.numberRight.isBlank()) View.GONE else View.VISIBLE
+        }
         labelEt.hint = contact ?: "pl. Kovács Béla – bérlő, Kossuth u. 12."
 
         val stats = CallInfo.stats(this, number, 100)
@@ -286,8 +289,13 @@ class DetailActivity : AppCompatActivity() {
         db.savePerson(key, number, label, summary)
         loadedLabel = label
         loadedSummary = summary
-        title = CallInfo.displayName(this, key, number)
-        findViewById<TextView>(R.id.d_name).text = title
+        val who = CallInfo.who(this, key, number)
+        title = who.title
+        findViewById<TextView>(R.id.d_name).text = who.title
+        findViewById<TextView>(R.id.d_number).apply {
+            text = who.numberRight
+            visibility = if (who.numberRight.isBlank()) View.GONE else View.VISIBLE
+        }
         OverlayController.refresh(this)
     }
 
