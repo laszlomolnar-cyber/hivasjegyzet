@@ -37,7 +37,7 @@ class LockCardActivity : Activity() {
         // A lebegő ablak méretét a rendszer a setContentView-ban visszaállítja,
         // ezért utána állítjuk teljes szélességre, a képernyő tetejére.
         window.decorView.setPadding(0, 0, 0, 0)
-        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         window.setGravity(Gravity.TOP or Gravity.START)
         window.attributes = window.attributes.apply {
             x = 0
@@ -53,6 +53,15 @@ class LockCardActivity : Activity() {
         if (isFinishing) return
         val v = OverlayController.attach(this) ?: return
         setContentView(v)
+    }
+
+    /** Teljes képernyő, vagy összecsukva csak a kártya fejléce. */
+    fun setFull(full: Boolean) {
+        window.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
+        )
+        if (full) moveTo(0)
     }
 
     fun currentY() = window.attributes.y

@@ -5,6 +5,8 @@ import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.os.Build
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.content.Context
@@ -55,11 +57,20 @@ object OverlayController {
     private var pendingStatus = ""
     private var presentReceiver: BroadcastReceiver? = null
 
+    /** 0 = nincs hívás, 1 = csörög, 2 = beszélgetés */
+    private var callState = 0
+    private var speakerOn = false
+
+    /** A kártya ablakának átméretezése: true = teljes képernyő, false = összecsukva. */
+    private var resize: ((Boolean) -> Unit)? = null
+
     val isShowing get() = view != null || lockPending || lockActivity != null
 
     // ---------- Hívásállapotok ----------
 
     fun onRinging(ctx: Context, number: String?) {
+        if (callState != 1) speakerOn = false
+        callState = 1
         wasRinging = true
         wasAnswered = false
         if (number.isNullOrBlank()) return
@@ -71,7 +82,7 @@ object OverlayController {
                 setStatus("Bejövő hívás")
                 view?.findViewById<View>(R.id.ov_dictate)?.visibility = View.GONE
                 refresh(ctx)
-                view?.let { showCallButtons(ctx.applicationContext, it) }
+                view?.let { updateCallButtons(ctx.applicationContext, it) }
                 if (lockActivity != null) launchLock(ctx.applicationContext, 400)
             }
             return
@@ -81,6 +92,8 @@ object OverlayController {
     }
 
     fun onOffhook(ctx: Context, number: String?) {
+        if (callState == 0) speakerOn = false
+        callState = 2
         if (isShowing) {
             handler.removeCallbacks(autoHide)
             if (wasRinging) {
@@ -88,6 +101,7 @@ object OverlayController {
                 setStatus("Beszélgetés folyamatban")
                 pendingStatus = "Beszélgetés folyamatban"
             }
+            view?.let { updateCallButtons(ctx.applicationContext, it) }
             // Felvételkor a Samsung hívásképernyője elénk ugorhat – visszahozzuk a kártyát.
             if (lockActivity != null || lockPending) {
                 ctx.applicationContext.let { launchLock(it, 700); launchLock(it, 2000) }
@@ -102,6 +116,9 @@ object OverlayController {
     }
 
     fun onIdle(ctx: Context) {
+        callState = 0
+        speakerOn = false
+        view?.let { updateCallButtons(ctx.applicationContext, it) }
         val missed = wasRinging && !wasAnswered
         wasRinging = false
         wasAnswered = false
@@ -148,7 +165,7 @@ object OverlayController {
         val margin = dp(app, 8)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -156,10 +173,16 @@ object OverlayController {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 0
-            y = Prefs.overlayY(app)
+            y = 0
             horizontalMargin = 0f
         }
         v.setPadding(margin, 0, margin, 0)
+        // Teljes képernyő; összecsukva csak a fejléc (és a hívásgombok) látszik, húzható.
+        resize = { full ->
+            lp.height = if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
+            lp.y = if (full) 0 else Prefs.overlayY(app)
+            try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
+        }
 
         currentNumber = number
         collapsed = false
@@ -200,6 +223,7 @@ object OverlayController {
         }
         view = null
         params = null
+        resize = null
         currentNumber = null
         OverlayService.stop(ctx.applicationContext)
     }
@@ -214,7 +238,6 @@ object OverlayController {
 
     private fun setStatus(s: String) {
         pendingStatus = s
-        view?.findViewById<View>(R.id.ov_callbtns)?.visibility = View.GONE
         view?.findViewById<TextView>(R.id.ov_status)?.text = s
     }
 
@@ -284,10 +307,17 @@ object OverlayController {
         callsTv.text = sb
 
         applyCollapsed(v)
+        updateCallButtons(ctx, v)
     }
 
     private fun applyCollapsed(v: View) {
         val vis = if (collapsed) View.GONE else View.VISIBLE
+        // Teljes képernyőn a görgethető rész kitölti a helyet, a gombok alul vannak.
+        (v.findViewById<View>(R.id.ov_body) as? MaxHeightScrollView)?.let { sv ->
+            sv.maxHeightPx = Int.MAX_VALUE / 2
+            sv.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        resize?.invoke(!collapsed)
         v.findViewById<View>(R.id.ov_body).visibility = vis
         v.findViewById<View>(R.id.ov_actions).visibility = vis
         v.findViewById<TextView>(R.id.ov_min).text = if (collapsed) "▢" else "–"
@@ -317,11 +347,11 @@ object OverlayController {
                 MotionEvent.ACTION_MOVE -> {
                     val dy = (e.rawY - touchY).toInt()
                     if (abs(dy) > dp(app, 6)) moved = true
-                    if (moved) moveTo((startY + dy).coerceAtLeast(0))
+                    if (moved && collapsed) moveTo((startY + dy).coerceAtLeast(0))
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) Prefs.setOverlayY(app, getY())
+                    if (moved) { if (collapsed) Prefs.setOverlayY(app, getY()) }
                     else { collapsed = !collapsed; applyCollapsed(v) }
                     true
                 }
@@ -401,8 +431,8 @@ object OverlayController {
         v.setPadding(margin, 0, margin, 0)
         view = v
         fill(app, v, n, pendingStatus)
+        resize = { full -> act.setFull(full) }
         wireButtons(app, v, { act.currentY() }) { y -> act.moveTo(y) }
-        showCallButtons(app, v)
         return v
     }
 
@@ -427,12 +457,48 @@ object OverlayController {
         }
     }
 
-    /** Csörgés közben, zárt képernyőn saját Felvesz/Elutasít gomb (elég rányomni). */
-    private fun showCallButtons(app: Context, v: View) {
-        if (lockActivity == null || !wasRinging || wasAnswered || !canAnswer(app)) return
-        v.findViewById<View>(R.id.ov_callbtns).visibility = View.VISIBLE
+    /**
+     * Hívásgombok a kártyán (elég rányomni):
+     * csörgéskor Elutasít / Felvesz, beszélgetés közben Kihangosítás / Bontás.
+     */
+    private fun updateCallButtons(app: Context, v: View) {
+        val ok = canAnswer(app)
+        val ring = v.findViewById<View>(R.id.ov_callbtns)
+        val talk = v.findViewById<View>(R.id.ov_incall)
+        ring.visibility = if (ok && callState == 1) View.VISIBLE else View.GONE
+        talk.visibility = if (ok && callState == 2) View.VISIBLE else View.GONE
         v.findViewById<View>(R.id.ov_answer).setOnClickListener { answerCall(app) }
         v.findViewById<View>(R.id.ov_reject).setOnClickListener { rejectCall(app) }
+        v.findViewById<View>(R.id.ov_hangup).setOnClickListener { rejectCall(app) }
+        v.findViewById<View>(R.id.ov_speaker).setOnClickListener { toggleSpeaker(app) }
+        showSpeaker(v)
+    }
+
+    private fun showSpeaker(v: View) {
+        val tv = v.findViewById<TextView>(R.id.ov_speaker)
+        tv.text = if (speakerOn) "🔊 Kihangosítás: BE" else "🔈 Kihangosítás"
+        tv.setBackgroundResource(if (speakerOn) R.drawable.btn_bg else R.drawable.btn_grey)
+        tv.setTextColor(if (speakerOn) 0xFFFFFFFF.toInt() else 0xFF1A1A1A.toInt())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun toggleSpeaker(app: Context) {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val on = !speakerOn
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (on) {
+                    am.availableCommunicationDevices
+                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                        ?.let { am.setCommunicationDevice(it) }
+                } else {
+                    am.clearCommunicationDevice()
+                }
+            }
+            am.isSpeakerphoneOn = on
+        } catch (_: Exception) {}
+        speakerOn = on
+        view?.let { showSpeaker(it) }
     }
 
     private fun canAnswer(ctx: Context) =
@@ -454,6 +520,7 @@ object OverlayController {
         try {
             (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).endCall()
             view?.findViewById<View>(R.id.ov_callbtns)?.visibility = View.GONE
+            view?.findViewById<View>(R.id.ov_incall)?.visibility = View.GONE
         } catch (_: Exception) {}
     }
 
