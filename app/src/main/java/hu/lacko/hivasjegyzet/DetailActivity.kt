@@ -44,6 +44,17 @@ class DetailActivity : AppCompatActivity() {
     /** Melyik mezőbe kerüljön a diktált szöveg. */
     private var dictTarget: EditText? = null
 
+    /** Naptár-engedély után ezt a jegyzetet visszük a naptárba. */
+    private var pendingCalNote: Note? = null
+
+    private val calPerms =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val n = pendingCalNote
+            pendingCalNote = null
+            if (n != null && CalendarUtil.hasPerms(this)) pickDate(n)
+            else if (n != null) toast("A naptárba íráshoz engedélyezd a Naptár hozzáférést.")
+        }
+
     private val speech =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
             val text = res.data
@@ -278,10 +289,17 @@ class DetailActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(0, dp(14), 0, dp(4))
         }
+        val cal = TextView(this).apply {
+            text = "📅  Naptárba (emlékeztetővel)"
+            setTextColor(getColor(R.color.brand))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(14), 0, dp(4))
+        }
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), 0)
-            addView(et); addView(del)
+            addView(et); addView(cal); addView(del)
         }
         val dlg = AlertDialog.Builder(this)
             .setTitle("Jegyzet · " + PhoneUtil.formatDateTime(n.created))
@@ -298,6 +316,15 @@ class DetailActivity : AppCompatActivity() {
             .show()
         // A Diktálás ne zárja be az ablakot, csak hozzáírja a szöveget.
         dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { dictate(et) }
+        cal.setOnClickListener {
+            // A még nem mentett módosítás is menjen a naptárba.
+            val t = et.text.toString().trim()
+            val cur = if (t.isNotEmpty() && t != n.text) {
+                db.updateNote(n.id, t); render(); OverlayController.refresh(this); n.copy(text = t)
+            } else n
+            dlg.dismiss()
+            toCalendar(cur)
+        }
         del.setOnClickListener {
             AlertDialog.Builder(this)
                 .setMessage("Biztosan törlöd ezt a jegyzetet?")
@@ -307,6 +334,66 @@ class DetailActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Mégse", null)
                 .show()
+        }
+    }
+
+    // ---------- Naptár ----------
+
+    private fun toCalendar(n: Note) {
+        if (CalendarUtil.hasPerms(this)) pickDate(n)
+        else { pendingCalNote = n; calPerms.launch(CalendarUtil.PERMS) }
+    }
+
+    private fun pickDate(n: Note) {
+        val c = java.util.Calendar.getInstance()
+        android.app.DatePickerDialog(this, { _, y, m, d ->
+            pickTime(n, y, m, d)
+        }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
+            .apply { setTitle("Melyik napon?") }
+            .show()
+    }
+
+    private fun pickTime(n: Note, y: Int, m: Int, d: Int) {
+        android.app.TimePickerDialog(this, { _, h, min ->
+            val start = java.util.Calendar.getInstance().apply {
+                set(y, m, d, h, min, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            pickReminders(n, start)
+        }, 9, 0, true).apply { setTitle("Hány órakor?") }.show()
+    }
+
+    private fun pickReminders(n: Note, start: Long) {
+        val labels = CalendarUtil.REMINDERS.map { it.first }.toTypedArray()
+        val checked = CalendarUtil.DEFAULT_CHECKED.copyOf()
+        AlertDialog.Builder(this)
+            .setTitle("Emlékeztető · " + PhoneUtil.formatDateTime(start))
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Naptárba") { _, _ ->
+                val mins = CalendarUtil.REMINDERS.filterIndexed { i, _ -> checked[i] }.map { it.second }
+                saveToCalendar(n, start, mins)
+            }
+            .setNegativeButton("Mégse", null)
+            .show()
+    }
+
+    private fun saveToCalendar(n: Note, start: Long, reminders: List<Int>) {
+        val name = CallInfo.displayName(this, key, number)
+        val first = n.text.lineSequence().firstOrNull()?.trim().orEmpty()
+        val short = if (first.length > 50) first.take(50).trimEnd() + "…" else first
+        val call = Timeline.callFor(n, CallInfo.stats(this, number, 200).recent)
+        val desc = buildString {
+            append(n.text).append("\n\n")
+            append("Telefon: ").append(number).append("\n")
+            if (call != null) append("Hívás: ").append(callLabel(call)).append("\n")
+            append("Jegyzet: ").append(PhoneUtil.formatDateTime(n.created)).append("\n")
+            append("(Hívásjegyzet app)")
+        }
+        val ok = CalendarUtil.addEvent(this, "$name – $short", desc, start, 60, reminders)
+        if (ok) {
+            val r = if (reminders.isEmpty()) "emlékeztető nélkül" else "${reminders.size} emlékeztetővel"
+            toast("Bekerült a naptárba: ${PhoneUtil.formatDateTime(start)}, $r.")
+        } else {
+            toast("Nem sikerült a naptárba írni (nincs írható naptár?).")
         }
     }
 
