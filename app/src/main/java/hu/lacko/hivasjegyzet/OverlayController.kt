@@ -5,8 +5,6 @@ import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.os.Build
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.content.Context
@@ -59,7 +57,6 @@ object OverlayController {
 
     /** 0 = nincs hívás, 1 = csörög, 2 = beszélgetés */
     private var callState = 0
-    private var speakerOn = false
 
     /** A kártya ablakának átméretezése: true = teljes képernyő, false = összecsukva. */
     private var resize: ((Boolean) -> Unit)? = null
@@ -69,7 +66,6 @@ object OverlayController {
     // ---------- Hívásállapotok ----------
 
     fun onRinging(ctx: Context, number: String?) {
-        if (callState != 1) speakerOn = false
         callState = 1
         wasRinging = true
         wasAnswered = false
@@ -92,7 +88,6 @@ object OverlayController {
     }
 
     fun onOffhook(ctx: Context, number: String?) {
-        if (callState == 0) speakerOn = false
         callState = 2
         if (isShowing) {
             handler.removeCallbacks(autoHide)
@@ -117,7 +112,6 @@ object OverlayController {
 
     fun onIdle(ctx: Context) {
         callState = 0
-        speakerOn = false
         view?.let { updateCallButtons(ctx.applicationContext, it) }
         val missed = wasRinging && !wasAnswered
         wasRinging = false
@@ -476,29 +470,23 @@ object OverlayController {
 
     private fun showSpeaker(v: View) {
         val tv = v.findViewById<TextView>(R.id.ov_speaker)
-        tv.text = if (speakerOn) "🔊 Kihangosítás: BE" else "🔈 Kihangosítás"
-        tv.setBackgroundResource(if (speakerOn) R.drawable.btn_bg else R.drawable.btn_grey)
-        tv.setTextColor(if (speakerOn) 0xFFFFFFFF.toInt() else 0xFF1A1A1A.toInt())
+        tv.text = "🔈 Kihangosítás"
+        tv.setBackgroundResource(R.drawable.btn_grey)
+        tv.setTextColor(0xFF1A1A1A.toInt())
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * A Samsung nem engedi, hogy egy külső app átkapcsolja a hívás hangját,
+     * ezért a gomb összecsukja a kártyát és előhozza a Samsung hívásképernyőjét,
+     * ahol egy koppintás a saját Hangszóró gombja.
+     */
     private fun toggleSpeaker(app: Context) {
-        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val on = !speakerOn
+        collapsed = true
+        view?.let { applyCollapsed(it) }
+        lockActivity?.let { act -> try { act.moveTaskToBack(true) } catch (_: Exception) {} }
         try {
-            if (Build.VERSION.SDK_INT >= 31) {
-                if (on) {
-                    am.availableCommunicationDevices
-                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                        ?.let { am.setCommunicationDevice(it) }
-                } else {
-                    am.clearCommunicationDevice()
-                }
-            }
-            am.isSpeakerphoneOn = on
+            (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).showInCallScreen(false)
         } catch (_: Exception) {}
-        speakerOn = on
-        view?.let { showSpeaker(it) }
     }
 
     private fun canAnswer(ctx: Context) =
