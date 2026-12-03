@@ -296,13 +296,27 @@ class MainActivity : AppCompatActivity() {
 
     /** Hívásra koppintva: adatlap, vagy jegyzet pont ehhez a híváshoz. */
     private fun callMenu(e: Entry) {
-        AlertDialog.Builder(this)
+        val dlg = AlertDialog.Builder(this)
             .setTitle("${e.title}\n${e.callLabel}")
             .setItems(arrayOf("📝 Új jegyzet ehhez a híváshoz", "✏️ Jegyzetek szerkesztése / adatlap")) { _, which ->
                 if (which == 0) openDetail(e.number, e.callDate) else openDetail(e.number)
             }
+            // Zöld Hívás gomb: megnyitja a tárcsázót a beírt számmal.
+            .setPositiveButton("📞  Hívás") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e.number))))
+                } catch (_: Exception) {}
+            }
             .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+            setBackgroundColor(0xFF2E7D32.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 17f
+            setPadding(dp(28), dp(10), dp(28), dp(10))
+        }
     }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     // ---------- Menü ----------
 
