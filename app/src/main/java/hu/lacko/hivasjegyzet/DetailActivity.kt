@@ -86,9 +86,60 @@ class DetailActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Nagyító: a képernyő közepén lévő jegyzet nagyobb ----------
+
+    private val noteViews = ArrayList<TextView>()
+    private var adjusting = false
+    private val baseSp = 15f
+    private val extraSp = 7f // középen: 22sp
+
+    private fun centerInScroll(sv: View, v: View): Float {
+        var y = v.top.toFloat()
+        var p = v.parent as? View
+        while (p != null && p !== sv) { y += p.top; p = p.parent as? View }
+        return y + v.height / 2f
+    }
+
+    /** Görgetés közben folyamatosan: minél közelebb van a jegyzet a közepéhez, annál nagyobb. */
+    private fun applyFocus() {
+        if (adjusting) return
+        val sv = findViewById<android.widget.ScrollView>(R.id.scroll)
+        if (sv.height == 0 || noteViews.isEmpty()) return
+        val center = sv.scrollY + sv.height / 2f
+        val range = sv.height * 0.32f
+        val focus = noteViews.minByOrNull { kotlin.math.abs(centerInScroll(sv, it) - center) }
+        val before = focus?.let { centerInScroll(sv, it) - sv.scrollY }
+        var changed = false
+        for (tv in noteViews) {
+            val dist = kotlin.math.abs(centerInScroll(sv, tv) - center)
+            val f = (1f - dist / range).coerceIn(0f, 1f)
+            val e = f * f * (3f - 2f * f) // lágy átmenet
+            val size = baseSp + extraSp * e
+            val cur = tv.tag as? Float ?: baseSp
+            if (kotlin.math.abs(cur - size) > 0.1f) {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+                tv.tag = size
+                changed = true
+            }
+            tv.background?.alpha = (110 + 145 * e).toInt()
+            tv.translationZ = dp(8) * e
+        }
+        // A középen lévő buborék maradjon a helyén, a szomszédai húzódjanak félre.
+        if (changed && focus != null && before != null) {
+            adjusting = true
+            sv.post {
+                val after = centerInScroll(sv, focus) - sv.scrollY
+                val dy = (after - before).toInt()
+                if (dy != 0) sv.scrollBy(0, dy)
+                adjusting = false
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_detail)
+        findViewById<View>(R.id.scroll).setOnScrollChangeListener { _, _, _, _, _ -> applyFocus() }
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         labelEt = findViewById(R.id.d_label)
         summaryEt = findViewById(R.id.d_summary)
@@ -168,6 +219,7 @@ class DetailActivity : AppCompatActivity() {
         // Napló: a hívások a hozzájuk írt jegyzetekkel, és a hívás nélküli jegyzetek, időrendben.
         val box = findViewById<LinearLayout>(R.id.d_notes)
         box.removeAllViews()
+        noteViews.clear()
         val (timeline, loose) = Timeline.build(stats.recent, db.notes(key))
         val items = ArrayList<Pair<Long, () -> Unit>>()
         for (item in timeline) items.add(item.call.date to { addCallRow(box, item) })
@@ -180,6 +232,13 @@ class DetailActivity : AppCompatActivity() {
             })
         }
         items.sortedByDescending { it.first }.forEach { it.second() }
+        // Üres hely a végén, hogy az utolsó jegyzet is a képernyő közepére görgethető legyen.
+        if (noteViews.isNotEmpty()) {
+            box.addView(View(this), LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, resources.displayMetrics.heightPixels / 3
+            ))
+        }
+        findViewById<View>(R.id.scroll).post { applyFocus() }
     }
 
     private fun callLabel(c: CallEntry): String {
@@ -214,6 +273,7 @@ class DetailActivity : AppCompatActivity() {
             isLongClickable = true
             setOnLongClickListener { editNote(n); true }
         }
+        noteViews.add(tv)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6); marginStart = indent }
