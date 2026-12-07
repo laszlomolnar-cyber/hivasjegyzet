@@ -89,6 +89,8 @@ class DetailActivity : AppCompatActivity() {
     // ---------- Nagyító: a képernyő közepén lévő jegyzet nagyobb ----------
 
     private val noteViews = ArrayList<TextView>()
+    /** Jegyzetenként a normál bal behúzás (hívás alatti jegyzetnél beljebb van). */
+    private val noteIndent = HashMap<TextView, Int>()
     private var adjusting = false
     private val baseSp = 15f
     private val extraSp = 7f // középen: 22sp
@@ -123,6 +125,19 @@ class DetailActivity : AppCompatActivity() {
             }
             tv.background?.alpha = (110 + 145 * e).toInt()
             tv.translationZ = dp(8) * e
+            // Középen a buborék a képernyő teljes szélességére kinyúlik (a lap 16dp-s margóján túl).
+            (tv.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                val indent = noteIndent[tv] ?: 0
+                val pad = dp(16)
+                val start = (indent * (1f - e) - pad * e).toInt()
+                val end = (-pad * e).toInt()
+                if (lp.marginStart != start || lp.marginEnd != end) {
+                    lp.marginStart = start
+                    lp.marginEnd = end
+                    tv.layoutParams = lp
+                    changed = true
+                }
+            }
         }
         // A középen lévő buborék maradjon a helyén, a szomszédai húzódjanak félre.
         if (changed && focus != null && before != null) {
@@ -220,6 +235,10 @@ class DetailActivity : AppCompatActivity() {
         val box = findViewById<LinearLayout>(R.id.d_notes)
         box.removeAllViews()
         noteViews.clear()
+        noteIndent.clear()
+        // A kinagyított buborék kilóghat a lap margójára.
+        box.clipChildren = false
+        (box.parent as? android.view.ViewGroup)?.apply { clipChildren = false; clipToPadding = false }
         val (timeline, loose) = Timeline.build(stats.recent, db.notes(key))
         val items = ArrayList<Pair<Long, () -> Unit>>()
         for (item in timeline) items.add(item.call.date to { addCallRow(box, item) })
@@ -274,6 +293,7 @@ class DetailActivity : AppCompatActivity() {
             setOnLongClickListener { editNote(n); true }
         }
         noteViews.add(tv)
+        noteIndent[tv] = indent
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6); marginStart = indent }
