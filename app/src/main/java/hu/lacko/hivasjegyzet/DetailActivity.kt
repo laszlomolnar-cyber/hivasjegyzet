@@ -1,6 +1,8 @@
 package hu.lacko.hivasjegyzet
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -9,6 +11,7 @@ import android.util.TypedValue
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -161,9 +164,10 @@ class DetailActivity : AppCompatActivity() {
         newNoteEt = findViewById(R.id.d_new_note)
         loadFromIntent(intent)
 
-        findViewById<MaterialButton>(R.id.d_save).setOnClickListener {
+        val saveBtn = findViewById<MaterialButton>(R.id.d_save)
+        saveBtn.setOnClickListener {
             saveFields(force = true)
-            toast("Mentve.")
+            showSaved(saveBtn)
         }
         findViewById<MaterialButton>(R.id.d_add).setOnClickListener { addNote() }
         findViewById<MaterialButton>(R.id.d_mic_note).setOnClickListener { dictate(newNoteEt) }
@@ -180,6 +184,29 @@ class DetailActivity : AppCompatActivity() {
                 toast("Lépj ki az appból, hogy lásd. Bezárás: ✕")
             }
         }
+    }
+
+    /** Mentés visszajelzés: a gomb felpattan, 2 mp-ig sötétebb és „✓ Mentve” felirat. */
+    private val resetSaveBtn = Runnable {
+        findViewById<MaterialButton>(R.id.d_save)?.apply {
+            text = "Mentés"
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#00897B"))
+        }
+    }
+
+    private fun showSaved(btn: MaterialButton) {
+        btn.removeCallbacks(resetSaveBtn)
+        btn.text = "✓ Mentve"
+        btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#00695C"))
+        btn.animate().cancel()
+        btn.scaleX = 1f
+        btn.scaleY = 1f
+        btn.animate().scaleX(1.15f).scaleY(1.15f).setDuration(120)
+            .withEndAction {
+                btn.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                    .setInterpolator(OvershootInterpolator(3f)).start()
+            }.start()
+        btn.postDelayed(resetSaveBtn, 2000)
     }
 
     override fun onNewIntent(intent: Intent) {
